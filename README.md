@@ -23,7 +23,7 @@ produce tokens, so to recolor something, point its role at a different one.
 ## Shopping list
 
 **Add to shopping list** writes to Home Assistant's `todo.shopping_list` through a Claude connector named exactly
-**Home Assistant**. The list and the setup steps are in the `hausmarks-shopping-list` repo.
+**Home Assistant**. The list app, forage, and the setup steps are in the [forage](https://github.com/amarks07/forage) repo.
 
 ## Test
 

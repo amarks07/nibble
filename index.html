@@ -257,7 +257,7 @@ const ingredients=r=>{const k=factor(r),on=checks.get(r.id);let out='',open=fals
     else{if(!open){out+='<ul>';open=true}out+=`<li><label><input type="checkbox" id="ing-${i}" data-tick="${esc(l)}" ${on.includes(l)?'checked':''}><span>${amount(l,k)}</span></label></li>`}});
   return out+(open?'</ul>':'')};
 const servBox=r=>{const n=S.serv[r.id]||r.servings;return r.servings?`<div class="serv"><button data-do="less" aria-label="Fewer servings">−</button><output>${n} ${n===1?'serving':'servings'}</output><button data-do="more" aria-label="More servings">+</button></div>${n!==r.servings?`<p class="hint">Any amounts written in the steps are still for ${r.servings}.</p>`:''}`:''};
-/* ---------- household shopping list: Home Assistant's to-do list, shown in the Haus Marks app ---------- */
+/* ---------- household shopping list: Home Assistant's to-do list, shown in the forage app ---------- */
 const HA='Home Assistant',LIST='Shopping list',ADD=['todo__HassListAddItem','HassListAddItem'];
 const staple=l=>/^(?:[\d\s./¼-⅞-]*(?:tsp|tbsp|cups?|pinch(?: of)?|teaspoons?|tablespoons?)?\s*)(?:(?:kosher|sea|table|fine|flaky|black|ground|freshly|cold|warm|hot|boiling)\s+)*(?:salt|pepper|water|salt (?:and|&) (?:black )?pepper)\b(?! (?:chestnut|cod|pork|flake))/i.test(l);
 const buyable=r=>r.ingredients.map((l,i)=>({l,i})).filter(x=>!isHead(x.l));
@@ -266,7 +266,7 @@ const shopBox=r=>{const h=S.shop;if(!r.ingredients.length)return'';
   if(h.done)return `<p role="status"><b>${h.done===1?'1 item is':h.done+' items are'} on the household shopping list.</b></p><button class="btn line" data-do="shop">Add more</button>`;
   const k=factor(r),n=h.pick.length,act=h.busy?`<button class="btn" disabled>${esc(h.busy)}</button>`:`<button class="btn" data-do="shop-add" ${n?'':'disabled'}>${h.help?'Try again':n===1?'Add 1 item':`Add ${n} items`}</button>`;
   return `<h3 id="shop-h" tabindex="-1">What do you need to buy?</h3><ul>${buyable(r).map(({l,i})=>`<li><label><input type="checkbox" id="buy-${i}" data-buy="${i}" ${h.pick.includes(i)?'checked':''} ${h.busy?'disabled':''}><span>${amount(l,k)}</span></label></li>`).join('')}</ul>
-${h.msg?`<p class="err" role="alert">${esc(h.msg)}</p>`:''}${h.help?`<p>One-time setup:</p><ol><li>In Home Assistant, add the <b>Shopping list</b> integration and expose the list to Assist.</li><li>Add the <b>Model Context Protocol Server</b> integration. Home Assistant has to be reachable from the internet.</li><li>In Claude, open Settings, then Connectors, and add a custom connector named exactly <b>Home Assistant</b>.</li></ol><p>Until then, copy the items and paste them into Shopping in Haus Marks.</p>`:''}
+${h.msg?`<p class="err" role="alert">${esc(h.msg)}</p>`:''}${h.help?`<p>One-time setup:</p><ol><li>In Home Assistant, add the <b>Shopping list</b> integration and expose the list to Assist.</li><li>Add the <b>Model Context Protocol Server</b> integration. Home Assistant has to be reachable from the internet.</li><li>In Claude, open Settings, then Connectors, and add a custom connector named exactly <b>Home Assistant</b>.</li></ol><p>Until then, copy the items and paste them into forage, in Haus Marks.</p>`:''}
 ${act}${n&&!h.busy?'<button class="btn line" data-do="shop-copy">Copy these items</button>':''}${h.busy?'':'<button class="btn bare" data-do="shop-close">Cancel</button>'}`};
 const drawShop=()=>{const r=get(route().slice(2)),e=$('#shop');if(!r||!e)return;const f=document.activeElement?.id;e.innerHTML=shopBox(r);$('#ings').hidden=!!$('#shop-h');if(f)$('#'+CSS.escape(f))?.focus({preventScroll:true})};
 const shopItems=r=>S.shop.pick.map(i=>plain(r.ingredients[i],factor(r)).trim());
@@ -473,7 +473,7 @@ const act={
   discard:()=>{const id=S.draft?.id,keep={d:S.draft,p:photoBlob,s:scanBlobs};dropDraft();go(id?'r-'+id:'home');if(!id&&(keep.d.title||keep.d.ingredients.join('')))toast('Recipe discarded.','Undo',()=>{S.draft=keep.d;photoBlob=keep.p;scanBlobs=keep.s;go('new')})},
   shop:()=>{const r=get(route().slice(2));S.shop={id:r.id,pick:buyable(r).filter(x=>!staple(x.l)).map(x=>x.i),added:0};drawShop();$('#shop-h')?.focus()},
   'shop-close':()=>{S.shop=null;drawShop();$('[data-do=shop]')?.focus()},'shop-add':shopAdd,
-  'shop-copy':async()=>{const r=get(route().slice(2));try{await navigator.clipboard.writeText(shopItems(r).join('\n'));toast('Copied. Paste into Shopping in Haus Marks.')}catch{toast("Copying isn't allowed in this view.")}},
+  'shop-copy':async()=>{const r=get(route().slice(2));try{await navigator.clipboard.writeText(shopItems(r).join('\n'));toast('Copied. Paste into forage.')}catch{toast("Copying isn't allowed in this view.")}},
   less:()=>scale(-1),more:()=>scale(1),
   cook:()=>{S.step=0;cookView();navigator.wakeLock?.request('screen').then(l=>{if($('#cook').firstChild)lock=l;else l.release()}).catch(()=>{})},
   'c-close':closeCook,'c-next':()=>{S.step++;cookView()},'c-prev':()=>{S.step--;cookView()},'c-list':()=>cookView(true),'c-step':()=>cookView(),
