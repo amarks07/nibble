@@ -7,7 +7,8 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { open } from './fetch.mjs';
-import { fromPage, fromText } from './recipe.mjs';
+import { fromPage, fromPhoto, fromText } from './recipe.mjs';
+import { picture, readPage } from './ocr.mjs';
 
 const env = process.env;
 const WWW = join(fileURLToPath(new URL('.', import.meta.url)), 'www');
@@ -133,6 +134,16 @@ async function route(req, res) {
   if (is('POST', '/api/photos')) return json(res, 200, { id: await savePhoto(await bodyOf(req, 15_000_000)) });
   if (is('POST', '/api/link')) return json(res, 200, await readLink(await jsonOf(req)));
   if (is('POST', '/api/text')) return json(res, 200, fromText(String((await jsonOf(req)).text ?? '').slice(0, 200_000)));
+  if (is('POST', '/api/page')) {
+    const pic = picture(await bodyOf(req, 13_000_000)), stop = new AbortController();
+    res.on('close', () => stop.abort());
+    return json(res, 200, await readPage(pic, stop.signal));
+  }
+  if (is('POST', '/api/photo')) {
+    const { pages } = await jsonOf(req);
+    if (!Array.isArray(pages) || pages.length > 10 || !pages.every((p) => Array.isArray(p) && p.length < 1000 && p.every((l) => typeof l?.text === 'string' && l.text.length < 2000))) throw fail(400, 'Send the lines of each page.');
+    return json(res, 200, fromPhoto(pages));
+  }
   if (is('POST', '/api/shopping')) return json(res, 200, await addToList(await jsonOf(req)));
   throw fail(404, 'Not found');
 }
@@ -141,6 +152,7 @@ const server = createServer((req, res) => {
   if (req.socket.remoteAddress?.replace('::ffff:', '') !== ALLOWED) return json(res, 403, { error: 'Open nibble from Home Assistant.' });
   route(req, res).catch((e) => {
     if (e instanceof URIError) e = fail(400, 'Bad address');
+    if (e.name === 'AbortError') return res.destroy();
     if (!e.status) console.error(e);
     if (!res.headersSent) json(res, e.status ?? 500, { error: e.status ? e.message : 'Something went wrong in nibble. Try again.', code: e.code });
   });

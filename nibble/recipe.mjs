@@ -133,3 +133,101 @@ export function fromText(text) {
     steps: breakUp(all.slice(best.how + 1, best.end).map((l) => tidy(l).replace(/^(?:step\s*)?\d+[.):]?\s+(?=[A-Z])/i, '')).filter((l) => l && !/^(?:step )?\d+\.?$/i.test(l))),
   };
 }
+
+/* ---------- photos: lines of text as printed, so they still need joining up and sorting ---------- */
+const UNITS = 'cups?|c\\.|tsps?|tbsps?|teaspoons?|tablespoons?|pounds?|lbs?|ounces?|oz|sticks?|pints?|quarts?|cloves?|cans?|g|kg|ml|l';
+const AMOUNT = new RegExp(`^(?:about |approx\\.? |scant |heaping )?(?:\\(?(?:\\d|[½¼¾⅓⅔⅛⅜⅝⅞]|\\[\\?\\])|(?:an?|one|two|three|four|six|half an?) (?:${UNITS}|pinch|dash|handful|few|splash|drizzle|knob|bunch|large|small|medium)\\b|(?:pinch|dash|handful|splash|juice|zest) of\\b)`, 'i');
+const NUMBERED = /^(?:(?:step|STEP)\s*)?\d{1,2}(?:\s*[.):]\s*| [-–] )(?=[A-Z])/;
+const VERB = /^(?:(?:first|next|then|now|meanwhile|finally),? )?(?:to (?:make|serve|assemble|prepare)|in an?|in the|on an?|using|while|when|once|with an?|with the|for the [\w ]+[,:]? (?:in|mix|whisk|combine|heat)|pre-?heat|heat|mix|whisk|combine|place|put|melt|bring|cook|add|stir|beat|cream|sift|line|grease|pour|make|cut|slice|season|roast|toss|soak|drain|rinse|boil|simmer|bake|warm|wash|peel|chop|blend|process|pulse|spread|sprinkle|arrange|remove|transfer|set|let|leave|roll|knead|fold|brush|turn|reduce|cover|chill|cool|serve|fry|sauté|saute|brown|grill|broil|marinate|rub|prepare|dissolve|divide|spoon|layer|top|crack|dice|grate|mash|squeeze|gently|carefully|immediately|begin|start|check|pat|dip|coat|reserve|discard|gather|shape|form|scoop|press|thread|trim|halve|core|open|take|allow|continue|increase|lower|garnish|store|enjoy|repeat|return|working|position|butter (?:the|an?)|flour (?:the|an?)|oil (?:the|an?)|dust|drizzle|scrape|strain|toast|steam)\b/i;
+const FOOTER = /^(?:\d{1,3}(?:\s*[|•·-]?\s*[A-Z][A-Z &']+)?|[A-Z][A-Z &']+\s*[|•·-]?\s*\d{1,3})$/;
+const SERVES = /^(?:serves|servings?|yields?|makes|prep|cook|total|time|ready in|active)\b/i;
+const partName = (l) => l.length < 45 && !/[.,!?]$/.test(l) && !AMOUNT.test(l) && (/:$/.test(l) || /^for the [\w' -]+$/i.test(l) || (/[A-Z]{3}/.test(l) && l === l.toUpperCase()));
+
+/** Joins a printed line to the one before it, undoing a word split over two lines. */
+const glue = (a, b) => (/[a-z]-$/.test(a) && /^[a-z]/.test(b) ? a.slice(0, -1) + b : `${a} ${b}`);
+
+export function fromPhoto(pages) {
+  const lines = pages.flatMap((page, p) => {
+    const typical = page.map((l) => l.h).sort((a, b) => a - b)[page.length >> 1] ?? 1;
+    return page.map((l, i) => ({ par: `${p}/${l.par}`, page: p, x: l.x, r: l.r, w: l.w, size: l.h / typical, last: i > page.length - 3, text: l.text.replace(/^[|_~=«»•*●■◦\s-]+(?=\S)/, '').replace(/[|_~\s]+$/, '').replace(new RegExp(`^[lI|](?= (?:${UNITS})\\b)`), '1').replace(/^(ingredients)\s+(?:method|directions|instructions|preparation)\s*:?$/i, '$1').replace(/^Ina (?=[a-z])/, 'In a ').replace(/(\d) ?[0O]z\b/g, '$1 oz').replace(/(^|[\s(])[%¥]\d?(?=[\s-])/g, '$1[?]') }))
+      .filter((l) => !(l.last && FOOTER.test(l.text)) && (l.text.length > 2 || /^\d$/.test(l.text)) && /[A-Za-z]{2}|\d/.test(l.text));
+  });
+  const words = lines.map((l) => l.text).join('\n');
+  if (words.replace(/[^A-Za-z]/g, '').length < 25) return { found: false };
+
+  const has = (re, from = 0) => lines.findIndex((l, i) => i >= from && re.test(l.text));
+  const ing = has(ING), how = has(HOW, ing + 1);
+  // the title is the largest print before the ingredients, often over two lines
+  const first = ing >= 0 ? ing : lines.findIndex((l) => AMOUNT.test(l.text) && !NUMBERED.test(l.text));
+  const top = lines.slice(0, first > 0 ? first : Math.min(6, lines.length)).filter((l) => l.page === 0 && !SERVES.test(l.text) && !ING.test(l.text));
+  const big = Math.max(0, ...top.map((l) => l.size)), at = top.findIndex((l) => l.size === big);
+  const names = at < 0 ? [] : [top[at]];
+  if (big > 1.25) {
+    const large = (l) => l && l.size > Math.max(1.2, big * 0.62);
+    for (let i = at - 1; large(top[i]) && names.length < 3; i--) names.unshift(top[i]);
+    for (let i = at + 1; large(top[i]) && names.length < 3; i++) names.push(top[i]);
+  }
+  let title = names.map((l) => l.text).join(' ').replace(/[,:]$/, '');
+  if (title.length > 3 && title === title.toUpperCase()) title = title[0] + title.slice(1).toLowerCase();
+
+  const kinds = lines.map(() => '');
+  let part = '', sure = true;
+  lines.forEach((l, i) => {
+    if (names.includes(l)) { kinds[i] = 'title'; return; }
+    if (ING.test(l.text)) { part = 'ing'; kinds[i] = 'head'; return; }
+    if (HOW.test(l.text)) { part = 'how'; kinds[i] = 'head'; return; }
+    if (END.test(l.text)) { part = 'end'; kinds[i] = 'head'; return; }
+    if (part) { kinds[i] = how < 0 && (part === 'ing' ? NUMBERED.test(l.text) || VERB.test(l.text) : part === 'end' && NUMBERED.test(l.text)) ? (part = 'how') : part; return; }
+    if (SERVES.test(l.text) && l.text.length < 90) { kinds[i] = 'fact'; return; }
+    if (ing >= 0) kinds[i] = 'intro';
+  });
+  if (ing < 0) {
+    const long = new Map();
+    for (const l of lines) long.set(l.par, (long.get(l.par) ?? '') + ' ' + l.text);
+    const prose = (l) => { const all = long.get(l.par); return all.length > 110 && /[a-z]{3}\.(?: [A-Z]|$)/.test(all) && all.startsWith(' ' + l.text); };
+    // no heading: a run of amounts is the ingredients, and what reads like an instruction is the method
+    let now = '';
+    lines.forEach((l, i) => {
+      if (['title', 'head', 'fact', 'end'].includes(kinds[i]) || (kinds[i] === 'how' && how >= 0 && i > how)) { if (kinds[i] === 'head') now = ''; return; }
+      const fresh = l.par !== lines[i - 1]?.par || /[.!?:)]$/.test(lines[i - 1]?.text ?? '') || now !== 'how';
+      if (fresh && !NUMBERED.test(l.text) && AMOUNT.test(l.text) && !/[.]$/.test(l.text)) now = 'ing';
+      else if (NUMBERED.test(l.text) || (now !== 'how' && VERB.test(l.text) && (l.text.length > 24 || /[.]$/.test(l.text))) || (now === 'ing' && prose(l))) now = 'how';
+      else if (partName(l.text) && lines[i + 1]) now = AMOUNT.test(lines[i + 1].text) ? 'ing' : now;
+      kinds[i] = now || 'intro';
+    });
+  }
+  const take = (k) => lines.filter((_, i) => kinds[i] === k);
+
+  const ingredients = [];
+  let above = null;
+  // a line runs on from the one above only if its first word had no room up there
+  const column = (l) => Math.max(...take('ing').filter((o) => o.page === l.page && Math.abs(o.x - l.x) < (l.r - l.x) + 200 && o.x < l.r).map((o) => o.r));
+  for (const l of take('ing')) {
+    const { text } = l, prev = ingredients.at(-1), full = above && above.page === l.page && above.r + l.w * 1.02 > column(above);
+    above = l;
+    if (partName(text)) ingredients.push(text.replace(/:?$/, ':'));
+    else if (full && prev && !prev.endsWith(':') && ((!AMOUNT.test(text) && (/^[a-z(]/.test(text) || /(?:,|\b(?:and|or|plus|with|of|in|the|into))$/.test(prev))) || /\b(?:plus|or|and)$/.test(prev) || prev.split('(').length > prev.split(')').length)) ingredients[ingredients.length - 1] = glue(prev, text);
+    else ingredients.push(text);
+  }
+  const steps = [];
+  let par = '';
+  const numbered = take('how').filter((l) => NUMBERED.test(l.text)).length > 1;
+  for (const l of take('how')) {
+    const prev = steps.at(-1), text = l.text.replace(NUMBERED, '').replace(/^[.)]\s*(?=[A-Z])/, ''), mark = NUMBERED.test(l.text) || text !== l.text;
+    const ended = !prev || /[.!?:]["”)]?$/.test(prev);
+    if (partName(text) && ended) steps.push(text.replace(/:?$/, ':'));
+    else if (!prev || prev.endsWith(':') || mark || (!numbered && l.par !== par && ended && /^[A-Z]/.test(text))) steps.push(text);
+    else steps[steps.length - 1] = glue(prev, text);
+    par = l.par;
+  }
+  if (!ingredients.length || !steps.length) sure = false;
+  // nothing is thrown away when the page can't be sorted: every line goes into the steps to be moved by hand
+  if (!ingredients.length && !steps.length) steps.push(...lines.filter((l) => !names.includes(l)).map((l) => l.text));
+  const intro = take('intro').map((l) => l.text).reduce((a, b) => (a ? glue(a, b) : b), ''), facts = words;
+  const num = (re) => +(facts.match(re)?.[1] ?? 0);
+  return {
+    found: true, sure, title: title || 'Recipe from a photo', description: intro.length <= 300 ? intro : (intro.slice(0, 300).match(/^.*[.!?](?=\s)/)?.[0] ?? ''),
+    servings: num(/\b(?:serves|servings?|yields?|makes)\s*:?\s*(?:about\s*)?(\d+)/i) || num(/\b(\d+)\s+servings?/i), prep: time(facts, 'prep(?:aration)?'), cook: time(facts, 'cook(?:ing)?'),
+    tags: [], ingredients, steps: breakUp(steps), notes: take('end').map((l) => l.text).reduce((a, b) => (a ? glue(a, b) : b), ''), sourceName: '',
+  };
+}

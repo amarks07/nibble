@@ -29,9 +29,24 @@
       },
     }),
   };
+  // the text reader wants plain grey dots, one byte each, large enough to tell small print apart
+  async function grey(blob) {
+    const i = await createImageBitmap(blob), area = i.width * i.height, k = area > 6e6 ? Math.sqrt(6e6 / area) : Math.max(1, Math.min(2, Math.sqrt(2.4e6 / area)));
+    const w = Math.round(i.width * k), h = Math.round(i.height * k), c = Object.assign(document.createElement('canvas'), { width: w, height: h }), x = c.getContext('2d', { willReadFrequently: true });
+    x.imageSmoothingQuality = 'high';
+    x.drawImage(i, 0, 0, w, h);
+    const d = x.getImageData(0, 0, w, h).data, out = new Uint8Array(w * h);
+    for (let p = 0; p < out.length; p++) out[p] = d[p * 4] * 0.3 + d[p * 4 + 1] * 0.59 + d[p * 4 + 2] * 0.11;
+    return new Blob([`P5\n${w} ${h}\n255\n`, out], { type: 'image/x-portable-graymap' });
+  }
+  async function photos(images, signal) {
+    const pages = [];
+    for (const b of images) pages.push(await call('api/page', 'POST', await grey(b), signal));
+    return call('api/photo', 'POST', { pages }, signal);
+  }
   const sample = {
-    limits: async () => ({ webSearch: true }),
-    json: (_, o) => (o.url ? call('api/link', 'POST', { url: o.url }, o.signal) : call('api/text', 'POST', { text: o.text }, o.signal)),
+    limits: async () => ({ webSearch: true, images: { maxCount: 10 } }),
+    json: (_, o) => (o.images ? photos(o.images, o.signal) : o.url ? call('api/link', 'POST', { url: o.url }, o.signal) : call('api/text', 'POST', { text: o.text }, o.signal)),
   };
   const mcp = {
     listTools: async () => ({ servers: [] }),

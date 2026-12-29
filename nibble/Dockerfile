@@ -1,5 +1,7 @@
 FROM node:24-alpine
+# reads the print in photos
+RUN apk add --no-cache tesseract-ocr tesseract-ocr-data-eng tesseract-ocr-data-osd
 WORKDIR /app
-COPY server.mjs fetch.mjs recipe.mjs ./
+COPY *.mjs ./
 COPY www ./www
 CMD ["node", "server.mjs"]

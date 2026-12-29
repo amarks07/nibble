@@ -1,6 +1,6 @@
 # nibble
 
-Save recipes from a link or by hand, and read them in one clear layout with scaled servings and a cooking view. nibble runs on
+Save recipes from a link, a photo or by hand, and read them in one clear layout with scaled servings and a cooking view. nibble runs on
 your own Home Assistant machine, keeps the recipes there, and adds ingredients to the household shopping list.
 
 ## Install
@@ -25,7 +25,7 @@ update when `version` in `nibble/config.yaml` goes up, so raise it with every ch
 
 ## How it works
 
-No dependencies, and nothing is sent to an AI service.
+Nothing is sent to an AI service, and photos are read on the machine itself.
 
 - `nibble/www/index.html` is the whole page. It also runs as a claude.ai artifact, where Claude reads links and photos.
 - `nibble/www/home.js` gives the page at home the same storage and reading that claude.ai gives it there.
@@ -35,7 +35,11 @@ No dependencies, and nothing is sent to an AI service.
 - `nibble/recipe.mjs` finds the recipe: first in the description most recipe sites publish for search engines, then by the
   "Ingredients" and "Instructions" headings.
 
-Saved recipes depend on the field names, so keep them. Reading photos only works on claude.ai for now.
+- `nibble/ocr.mjs` reads the print in photos with [Tesseract](https://github.com/tesseract-ocr/tesseract), which the Dockerfile
+  installs. It evens out shadows, turns sideways photos, separates columns, and works out fractions such as ½ from their
+  shapes, because Tesseract's English doesn't know them.
+
+Saved recipes depend on the field names, so keep them.
 
 ## Colors
 
@@ -45,4 +49,5 @@ produce tokens, so to recolor something, point its role at a different one.
 
 ## Test
 
-`npm install`, `npx playwright install chromium`, then `npm test`. Claude, Home Assistant and the recipe sites are stand-ins.
+`npm install`, `npx playwright install chromium`, then `npm test`. Install Tesseract with its orientation data too (on Debian or
+Ubuntu, `tesseract-ocr` and `tesseract-ocr-osd`). Claude, Home Assistant and the recipe sites are stand-ins.
