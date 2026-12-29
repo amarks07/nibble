@@ -1,5 +1,5 @@
 const {chromium}=require('playwright');const fs=require('fs'),http=require('http');
-const srv=http.createServer((q,r)=>{if(q.url.startsWith('/_blob/')){r.setHeader('content-type','image/jpeg');return r.end(globalThis.jpg||'')}r.setHeader('content-type','text/html');r.end(fs.readFileSync(__dirname+'/../index.html'))}).listen(8123);
+const srv=http.createServer((q,r)=>{if(q.url.startsWith('/_blob/')){r.setHeader('content-type','image/jpeg');return r.end(globalThis.jpg||'')}r.setHeader('content-type','text/html');r.end(fs.readFileSync(__dirname+'/../nibble/www/index.html'))}).listen(8123);
 process.chdir(__dirname);fs.mkdirSync('shots',{recursive:true});
 const stub=()=>{const K='__db';const load=()=>JSON.parse(localStorage.getItem(K)||'{}');let subs=[];const fire=()=>subs.forEach(f=>f(snap()));
  const snap=()=>({metadata:{fromCache:false},docs:Object.entries(load()).map(([k,v])=>({id:k.split('/')[1],exists:true,data:()=>Object.freeze(v)}))});

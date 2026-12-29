@@ -1,0 +1,20 @@
+name: nibble
+version: "1.0.0"
+slug: nibble
+description: Your household's recipes in one simple view
+url: https://github.com/amarks07/nibble
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8099
+panel_title: nibble
+panel_icon: mdi:carrot
+panel_admin: false
+homeassistant_api: true
+options:
+  shopping_list: todo.shopping_list
+schema:
+  shopping_list: match(^todo\.[a-z0-9_]+$)
