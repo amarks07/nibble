@@ -34,6 +34,31 @@ function steps(v) {
     return plain(s?.text ?? s?.name).split('\n').map((l) => line(l).replace(/^[.\s]+/, '')).filter(Boolean);
   });
 }
+/** One sentence per item, with a short or explaining sentence kept beside the one before it. */
+function sentences(text) {
+  const out = [];
+  let open = 0, joined = false;
+  for (const s of text.replace(/(?<=\p{Ll}{2}[.!?])(?=\p{Lu}\p{Ll})/gu, ' ').split(/(?<=[.!?][)"”’']?)\s+(?=[\p{Lu}"“‘(])/u)) {
+    const follows = open > 0 || joined || s.length < 26 || /^(?:\(|(?:This|These|That|It|It's|They|You|You'll|There|Note|Don't|Do not|Be careful|Be sure|Make sure|If)\b)/.test(s);
+    if (out.length && follows && (open > 0 || joined || out.at(-1).length + s.length < 260)) out[out.length - 1] += ' ' + s; else out.push(s);
+    open = Math.max(0, open + s.split('(').length - s.split(')').length);
+    joined = /\b(?:Mr|Mrs|Ms|Dr|St|No|approx)\.$/i.test(s);
+  }
+  return out;
+}
+/** Some sites publish the whole method as one paragraph. Break that up, and leave steps the author already separated. */
+export function breakUp(all) {
+  const real = all.filter((s) => !s.endsWith(':')).length;
+  return all.flatMap((s) => {
+    const marks = [...s.matchAll(/(?:^|\s)(\d{1,2})[.)]\s*(?=\p{Lu})/gu)];
+    if (marks.length > 1 && marks.every((m, i) => +m[1] === i + 1)) {
+      const parts = marks.map((m, i) => s.slice(m.index + m[0].length, marks[i + 1]?.index).trim());
+      return [s.slice(0, marks[0].index).trim(), ...parts].filter(Boolean);
+    }
+    const parts = sentences(s);
+    return parts.length > 1 && ((real < 4 && s.length > 160) || s.length > 600) ? parts : [s];
+  });
+}
 const imageOf = (v) => { const i = list(v)[0]; return typeof i === 'string' ? i : i?.url ?? i?.contentUrl ?? ''; };
 
 const meta = (html, name) => line(html.match(new RegExp(`<meta[^>]+property=["']${name}["'][^>]*>`, 'i'))?.[0].match(/content=(["'])(.*?)\1/i)?.[2]);
@@ -58,7 +83,7 @@ export function fromPage(html, url) {
   }
   if (!hit) return fromHeadings(html, url);
   const ingredients = list(hit.recipeIngredient ?? hit.ingredients).flatMap((x) => plain(x).split('\n')).map(line).filter(Boolean);
-  const method = steps(hit.recipeInstructions);
+  const method = breakUp(steps(hit.recipeInstructions));
   if (!line(hit.name) || !(ingredients.length || method.length)) return null;
   const site = meta(html, 'og:site_name');
   const words = [...list(hit.recipeCategory), ...list(hit.recipeCuisine)].flatMap((x) => line(x).toLowerCase().split(',')).map((x) => x.trim()).filter((x) => x && x.length < 25);
@@ -105,6 +130,6 @@ export function fromText(text) {
     found: true, title: title || 'Pasted recipe', description: '', servings: +(facts.match(/(?:serves|servings?|yields?|makes)\s*:?\s*(\d+)/i)?.[1] ?? facts.match(/(\d+)\s+servings?/i)?.[1] ?? 0),
     prep: time(facts, 'prep(?:aration)?'), cook: time(facts, 'cook(?:ing)?'), tags: [], notes: '', sourceName: '',
     ingredients: all.slice(best.i + 1, best.how).map(tidy).filter((l) => l && !skip.test(l)),
-    steps: all.slice(best.how + 1, best.end).map((l) => tidy(l).replace(/^(?:step\s*)?\d+[.):]?\s+(?=[A-Z])/i, '')).filter((l) => l && !/^(?:step )?\d+\.?$/i.test(l)),
+    steps: breakUp(all.slice(best.how + 1, best.end).map((l) => tidy(l).replace(/^(?:step\s*)?\d+[.):]?\s+(?=[A-Z])/i, '')).filter((l) => l && !/^(?:step )?\d+\.?$/i.test(l))),
   };
 }

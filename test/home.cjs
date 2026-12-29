@@ -49,6 +49,14 @@ const jpg = fs.readFileSync(path.join(__dirname, 'dish.jpg'));
   ok('odd ids are refused', (await fetch('http://127.0.0.1:8481/api/recipes/..%2fx', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: '{}' })).status === 404);
   ok('only photos are stored as photos', (await fetch('http://127.0.0.1:8481/api/photos', { method: 'POST', body: '<script>alert(1)</script>' })).status === 415);
 
+  const { breakUp } = await import(path.join(app, 'recipe.mjs'));
+  const wall = 'Preheat the oven to 350 °F. Melt the butter in a large skillet. Sauté the onions and mushrooms in the butter. Boil the beans for 10 minutes and drain. Add the beans, soup and seasoning to taste. Stir well. Pour into a greased 1 1/2-quart dish (a glass one. Not metal). Bake for 20 minutes, then top with the cheese and bake for 10 minutes longer.';
+  const cut = breakUp([wall]);
+  ok('one long paragraph becomes steps', cut.length === 7 && cut[4].endsWith('Stir well.') && cut[5].endsWith('Not metal).') && cut.join(' ') === wall, JSON.stringify(cut));
+  ok('numbers inside a paragraph become steps', breakUp(['1.Heat the oven. 2. Mix it all. 3) Bake.']).join('|') === 'Heat the oven.|Mix it all.|Bake.');
+  const own = ['Mix the flour, salt and butter. Rub it in until it looks like crumbs. Add the water.', 'Chill. Roll out.', 'Fill it.', 'Bake.'];
+  ok("an author's own steps are kept", breakUp(own).join('|') === own.join('|'));
+
   // served under a long prefix, the way Home Assistant does it
   const prefix = '/api/hassio_ingress/token';
   http.createServer((q, r) => {
